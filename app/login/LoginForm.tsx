@@ -29,8 +29,7 @@ export default function LoginForm() {
                 return;
             }
 
-            // O middleware leva para /assinatura se o teste grátis já tiver vencido
-            router.push("/calculadora");
+            router.push("/dashboard");
             router.refresh();
         } catch {
             setErro("Não foi possível conectar ao servidor. Tente novamente.");
@@ -40,7 +39,7 @@ export default function LoginForm() {
     }
 
     return (
-        <form onSubmit={enviar} className="space-y-4">
+        <form method="post" onSubmit={enviar} className="space-y-4">
             <Campo
                 id="email"
                 rotulo="E-mail"

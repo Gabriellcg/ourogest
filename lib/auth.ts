@@ -1,67 +1,89 @@
-import {getIronSession, IronSession, SessionOptions} from "iron-session";
-import {cookies} from "next/headers";
+import { cache } from "react";
+import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
+import type { RowDataPacket } from "mysql2/promise";
+import { idsTelas, interpretarTelas, rotaInicial, temTela, type Tela } from "./acesso";
+import { bancoIndisponivel, query } from "./db";
+import { getSession } from "./session";
 
-// DADOS DO USUÁRIO LOGADO
 export interface SessionUser {
-    id: number;
-    loja_id: number;
-    nome: string;
-    email: string;
-    loja_nome: string;
-    papel: "dono" | "funcionario";
-    status_assinatura: "trial" | "ativa" | "vencida" | "bloqueada";
-    trial_expira_em: string | null;
+  id: number;
+  loja_id: number;
+  nome: string;
+  email: string;
+  loja_nome: string;
+  papel: "dono" | "funcionario";
+  status_assinatura: "trial" | "ativa" | "vencida" | "bloqueada";
+  trial_expira_em: string | null;
 }
 
-//Definindo que a sessão pode ter um usuário
-export interface SessionData {
-    user?: SessionUser;
+interface CurrentUser extends SessionUser {
+  acesso_liberado: boolean;
+  telas: Tela[];
 }
 
-// CONFIGURANDO IRONSESSION
-export const sessionOptions: SessionOptions ={
-    password: process.env.SESSION_SECRET as string,
-    cookieName: "ourogest_session",
-    cookieOptions:{
-        httpOnly: true, // PROTEÇÃO CONTRA XSS
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax", // PROTEÇÃO CONTRA ATAQUES DE FALSIFICAÇÃO DE REQUISIÇÃO
-        maxAge: 60 * 120, // LOGIN DE DURAÇÃO DE 2 HORAS
-        path: "/", // FAZ O DADOS DO USUÁRIO VALER PARA TODAS AS PÁGINAS
-    },
-};
-
-//EMBARALHA A SENHA 2 ELEVADO NA 12
-export async function hashPassword(password:string):Promise<string> {
-    return bcrypt.hash(password, 12);
+interface CurrentUserRow extends RowDataPacket, Omit<CurrentUser, "trial_expira_em" | "acesso_liberado" | "telas"> {
+  trial_expira_em: Date | null;
+  acesso_liberado: number;
+  telas_acesso: unknown;
 }
 
-// COMPARA A SENHA DIGITADA NO LOGIN COM O HASH SALVO NO BD
-export async function verifyPassword(
-    password: string, 
-    hash: string
-): Promise<boolean> { // PROMETENDO RETORNAR COM UM TRUE OU FALSE APÓS VERIFICAR A SENHA
-    return bcrypt.compare(password, hash);
+export function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 12);
 }
 
-//ABRE O IRONSESSION E LÊ OS COOKIES DA NAVEGAÇÃO
-export async function getSession(): Promise<IronSession<SessionData>> {
-    const cookieStore = await cookies();
-    return getIronSession<SessionData>(cookieStore, sessionOptions);
+export function verifyPassword(password: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(password, hash);
 }
 
-// RETORNA OS DADOS DO USUÁRIO LOGADO
-export async function getCurrentUser(): Promise<SessionUser | null> {
-    const session = await getSession();
-    return session.user || null;
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  const { user } = await getSession();
+  if (!user) return null;
+
+  const [row] = await query<CurrentUserRow[]>(
+    `SELECT u.id, u.loja_id, COALESCE(u.nome, '') AS nome, u.email, u.papel, u.telas_acesso,
+            l.nome AS loja_nome, a.status_assinatura, a.trial_expira_em, a.acesso_liberado
+       FROM usuarios u
+       JOIN lojas l ON l.id = u.loja_id
+       JOIN lojas_acesso a ON a.loja_id = l.id
+      WHERE u.id = ? AND u.loja_id = ? AND u.ativo = 1`,
+    [user.id, user.loja_id],
+  );
+
+  if (!row) return null;
+
+  const { telas_acesso, ...dados } = row;
+  return {
+    ...dados,
+    telas: dados.papel === "dono" ? [...idsTelas] : interpretarTelas(telas_acesso),
+    trial_expira_em: row.trial_expira_em?.toISOString() ?? null,
+    acesso_liberado: row.acesso_liberado === 1,
+  };
+});
+
+export async function requireAuth(): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Não autorizado");
+  return user;
 }
 
-//GARANTE QUE O USUÁRIO ESTEJA LOGADO ANTES DO ACESSO AOS DADOS DA LOJA
-export async function requireAuth(): Promise<SessionUser> {
-    const user = await getCurrentUser();
-    if(!user){
-        throw new Error("Não autorizado");
-    }
-    return user;
+export async function requireOperationalUser(): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (!user.acesso_liberado) redirect("/assinatura");
+  return user;
+}
+
+export async function requireTela(tela: Tela): Promise<CurrentUser> {
+  const user = await requireOperationalUser();
+  if (!temTela(user, tela)) redirect(rotaInicial(user));
+  return user;
+}
+
+export async function redirecionarUsuarioLogado() {
+  const user = await getCurrentUser().catch(error => {
+    if (bancoIndisponivel(error)) return null;
+    throw error;
+  });
+  if (user) redirect(user.acesso_liberado ? rotaInicial(user) : "/assinatura");
 }

@@ -2,7 +2,7 @@
 --
 -- Como executar (o arquivo usa DELIMITER, então rode pelo cliente de linha de comando):
 --   mysql -u USUARIO -p -e "CREATE DATABASE ourogest CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
---   mysql -u USUARIO -p ourogest < ourogest-schema-mariadb.sql
+--   mysql -u USUARIO -p ourogest < db/schema.sql
 -- No phpMyAdmin, cole as partes com DELIMITER usando o campo "Delimitador" da aba SQL.
 --
 -- IMPORTANTE (diferença para o PostgreSQL/Supabase): o MariaDB não tem segurança por linha.
@@ -16,7 +16,7 @@ CREATE TABLE lojas (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   nome VARCHAR(150) NOT NULL,
   -- Teste grátis e assinatura: a loja nasce em 'trial' com 7 dias de acesso completo.
-  -- Vencido o prazo (ou status 'vencida'/'bloqueada'), o middleware redireciona para /assinatura.
+  -- Vencido o prazo (ou status 'vencida'/'bloqueada'), a aplicação redireciona para /assinatura.
   -- Nenhum dado é apagado quando o teste vence.
   status_assinatura ENUM('trial','ativa','vencida','bloqueada') NOT NULL DEFAULT 'trial',
   trial_expira_em DATETIME NOT NULL DEFAULT (NOW() + INTERVAL 7 DAY),
@@ -32,6 +32,7 @@ CREATE TABLE usuarios (
   senha_hash VARCHAR(255) NOT NULL,
   papel ENUM('dono','funcionario') NOT NULL DEFAULT 'dono',
   ativo TINYINT(1) NOT NULL DEFAULT 1,
+  telas_acesso JSON NULL,
   criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_usuarios_email (email),
   CONSTRAINT fk_usuarios_loja FOREIGN KEY (loja_id) REFERENCES lojas (id) ON DELETE CASCADE
@@ -78,6 +79,7 @@ CREATE TABLE vendas (
   valor_final DECIMAL(12,2) AS (valor + ajuste_peso) STORED,
   UNIQUE KEY uk_vendas_loja_id (loja_id, id),
   KEY ix_vendas_loja_etapa (loja_id, etapa),
+  KEY ix_vendas_loja_data (loja_id, data_venda, id),
   KEY ix_vendas_cliente (cliente_id),
   CONSTRAINT ck_vendas_quilate CHECK (quilate IN (10,14,18,22,24)),
   CONSTRAINT fk_vendas_loja FOREIGN KEY (loja_id) REFERENCES lojas (id) ON DELETE CASCADE,
@@ -397,7 +399,7 @@ SELECT c.loja_id, c.id AS cliente_id, c.nome, c.telefone, v.descricao AS ultima_
    AND NOT EXISTS (SELECT 1 FROM vendas v3 JOIN parcelas p ON p.venda_id = v3.id
                     WHERE v3.cliente_id = c.id AND p.pago_em IS NULL);
 
--- Acesso liberado? Consulte a cada requisição (ou com cache curto) no middleware.
+-- Acesso liberado? Consulte no servidor ao verificar o acesso.
 -- liberado = assinatura 'ativa', ou 'trial' dentro do prazo. Consulte com WHERE loja_id = ?
 CREATE VIEW lojas_acesso AS
 SELECT id AS loja_id, status_assinatura, trial_expira_em,
