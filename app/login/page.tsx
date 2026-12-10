@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { redirecionarUsuarioLogado } from "@/lib/auth";
 import AuthShell from "@/app/components/AuthShell";
 import LoginForm from "./LoginForm";
 
-export default function LoginPage() {
+export default async function LoginPage() {
+    await redirecionarUsuarioLogado();
     return (
         <AuthShell titulo="Entrar" subtitulo="Acesse a gestão da sua joalheria.">
             <LoginForm />

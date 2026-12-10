@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { redirecionarUsuarioLogado } from "@/lib/auth";
 import AuthShell from "@/app/components/AuthShell";
 import CadastroForm from "./CadastroForm";
 
-export default function CadastroPage() {
+export default async function CadastroPage() {
+    await redirecionarUsuarioLogado();
     return (
         <AuthShell
             titulo="Criar conta"

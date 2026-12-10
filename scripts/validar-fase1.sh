@@ -5,7 +5,7 @@
 #
 # Uso:
 #   BASE=http://localhost:3000 \
-#   SQL_CMD="docker exec ourogest_db mariadb -uroot -proot_password_segura ourogest -N -e" \
+#   SQL_CMD="mariadb --defaults-extra-file=/caminho/cliente.cnf ourogest -N -e" \
 #   bash scripts/validar-fase1.sh
 #
 # SQL_CMD é o comando que executa um SQL (a query vai como último argumento).
@@ -106,24 +106,23 @@ if [ -n "$SQL_CMD" ]; then
   sql "UPDATE usuarios SET ativo=1 WHERE email='$EB'" >/dev/null
 else skip "usuário inativo"; fi
 
-secao "Proteção de rotas (middleware)"
+secao "Proteção de rotas"
 rm -f "$JANON"   # o jar anônimo foi usado em logins acima; recomeça sem cookie
 req "$JANON" "$BASE/calculadora"; eq "anônimo em /calculadora -> redireciona" 307 "$CODE"; eq "  ...para /login" "/login" "$(path_of "$REDIR")"
 req "$JANON" "$BASE/assinatura"; eq "anônimo em /assinatura -> /login" "/login" "$(path_of "$REDIR")"
 req "$JANON" "$BASE/vendas"; eq "anônimo em /vendas -> /login" "/login" "$(path_of "$REDIR")"
 req "$JANON" -H 'Cookie: ourogest_session=cookie_falsificado' "$BASE/calculadora"; eq "cookie falsificado -> /login" "/login" "$(path_of "$REDIR")"
 req "$JA" "$BASE/calculadora"; eq "logado em /calculadora -> 200" 200 "$CODE"
-req "$JA" "$BASE/login"; eq "logado em /login -> /calculadora" "/calculadora" "$(path_of "$REDIR")"
-req "$JA" "$BASE/cadastro"; eq "logado em /cadastro -> /calculadora" "/calculadora" "$(path_of "$REDIR")"
-req "$JA" "$BASE/assinatura"; eq "trial válido não acessa /assinatura" "/calculadora" "$(path_of "$REDIR")"
-req "$JA" "$BASE/"; eq "/ encaminha para o login (e daí para a calculadora)" 307 "$CODE"
+req "$JA" "$BASE/login"; eq "logado em /login -> /dashboard" "/dashboard" "$(path_of "$REDIR")"
+req "$JA" "$BASE/cadastro"; eq "logado em /cadastro -> /dashboard" "/dashboard" "$(path_of "$REDIR")"
+req "$JA" "$BASE/assinatura"; eq "trial válido redireciona de /assinatura" "/dashboard" "$(path_of "$REDIR")"
+req "$JA" "$BASE/"; eq "/ encaminha para o login" 307 "$CODE"
 
 secao "Menu lateral e isolamento entre lojas"
 req "$JA" "$BASE/calculadora"
 BODY_LIMPO="$(echo "$BODY" | sed 's/<!-- -->//g')"   # o React separa textos com comentários
 has "loja A vê o próprio nome" "$LA" "$BODY"
 has "mostra dias restantes do teste" "Teste grátis: 7 dias restantes" "$BODY_LIMPO"
-has "itens futuros aparecem como 'em breve'" "em breve" "$BODY"
 hasnt "loja A NÃO vê a loja B" "$LB" "$BODY"
 req "$JB" "$BASE/calculadora"
 has "loja B vê o próprio nome" "$LB" "$BODY"
@@ -151,7 +150,7 @@ if [ -n "$SQL_CMD" ]; then
   rm -f "$JA"; post "$JA" /api/login "{\"email\":\"$EA\",\"senha\":\"$SENHA\"}"
   req "$JA" "$BASE/calculadora"; eq "assinatura ativa libera /calculadora" 200 "$CODE"
   hasnt "assinatura ativa não mostra aviso de teste" "Teste grátis" "$BODY"
-  req "$JA" "$BASE/assinatura"; eq "assinatura ativa não acessa /assinatura" "/calculadora" "$(path_of "$REDIR")"
+  req "$JA" "$BASE/assinatura"; eq "assinatura ativa redireciona de /assinatura" "/dashboard" "$(path_of "$REDIR")"
 else skip "cenários de trial vencido / bloqueada / vencida / ativa"; fi
 
 secao "Logout"

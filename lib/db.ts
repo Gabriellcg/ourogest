@@ -1,4 +1,4 @@
-import mysql, { Pool, PoolConnection, RowDataPacket, ResultSetHeader } from "mysql2/promise"; // iMPORTANDO O PACOTE DO MYSQL
+import mysql, { type ExecuteValues, type Pool, type PoolConnection, type QueryResult, type RowDataPacket, type ResultSetHeader } from "mysql2/promise"; // iMPORTANDO O PACOTE DO MYSQL
 
 //AVISA O TS QUE PODEMOS GUARDAR O POOL NA MEMÓRIA LOCAL DO NODE
 declare global {
@@ -23,23 +23,20 @@ if (process.env.NODE_ENV !== "production") {
     global.mysqlPool = pool;
 }
 
-// TIPO ACEITO PELO pool.execute COMO PARÂMETROS (o mysql2 não exporta esse tipo)
-type SqlParams = NonNullable<Parameters<Pool["execute"]>[1]>;
-
-export async function query<T = RowDataPacket[] >(
+export async function query<T extends QueryResult = RowDataPacket[]>(
     sql: string,
-    params: SqlParams = []    
+    params: ExecuteValues[] = [],
 ): Promise<T> {
-    const [rows] = await pool.execute(sql, params); // EVITA O ATAQUE SQL INJECTION, pois ENVIA SEPARADAMENTE A CONSULTA DOS PARAMETROS 
-    return rows as T;
+    const [rows] = await pool.execute<T>(sql, params);
+    return rows;
 }
 
 export async function execute(
     sql: string,
-    params: SqlParams = [],
+    params: ExecuteValues[] = [],
 ): Promise<ResultSetHeader>{
-    const [result] = await pool.execute(sql, params);
-    return result as ResultSetHeader;
+    const [result] = await pool.execute<ResultSetHeader>(sql, params);
+    return result;
 }
 
 export async function withTransaction<T>(
@@ -57,6 +54,19 @@ export async function withTransaction<T>(
     } finally{
         connection.release();
     }
+}
+
+const errosDeConexao = new Set([
+    "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN",
+    "EHOSTUNREACH", "ENETUNREACH", "PROTOCOL_CONNECTION_LOST",
+    "ER_CON_COUNT_ERROR", "ER_ACCESS_DENIED_ERROR", "ER_DBACCESS_DENIED_ERROR",
+]);
+
+export const mensagemBancoIndisponivel = "O banco de dados do OuroGest está indisponível. Tente novamente em instantes.";
+
+export function bancoIndisponivel(error: unknown): boolean {
+    return typeof error === "object" && error !== null && "code" in error &&
+        typeof error.code === "string" && errosDeConexao.has(error.code);
 }
 
 export default pool; // DISPONIBILIZA PARA OUTROS ARQUIVOS UTILIZAREM

@@ -1,10 +1,13 @@
+import { redirect } from "next/navigation";
+import { rotaInicial } from "@/lib/acesso";
 import AuthShell from "@/app/components/AuthShell";
 import LogoutButton from "@/app/components/LogoutButton";
 import { getCurrentUser } from "@/lib/auth";
 
-// O middleware só deixa chegar aqui quem está logado e com teste vencido, assinatura vencida ou bloqueada
 export default async function AssinaturaPage() {
     const user = await getCurrentUser();
+    if (!user) redirect("/login");
+    if (user.acesso_liberado) redirect(rotaInicial(user));
 
     const bloqueada = user?.status_assinatura === "bloqueada";
     const titulo = bloqueada ? "Acesso bloqueado" : "Seu acesso precisa ser ativado";

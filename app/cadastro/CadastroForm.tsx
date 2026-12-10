@@ -38,7 +38,7 @@ export default function CadastroForm() {
             }
 
             // A API já abre a sessão ao criar a conta
-            router.push("/calculadora");
+            router.push("/dashboard");
             router.refresh();
         } catch {
             setErro("Não foi possível conectar ao servidor. Tente novamente.");
@@ -48,7 +48,7 @@ export default function CadastroForm() {
     }
 
     return (
-        <form onSubmit={enviar} className="space-y-4">
+        <form method="post" onSubmit={enviar} className="space-y-4">
             <Campo
                 id="loja_nome"
                 rotulo="Nome da joalheria"
