@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { PaymentForm } from "@/components/payment-form";
 import { ProductionForm } from "@/components/production-form";
 import { telasOperacionais, temTela } from "@/lib/acesso";
-import { secaoDaVenda } from "@/lib/periodo-vendas";
+import { secaoDaVenda, type ParametrosListagem } from "@/lib/periodo-vendas";
 import { requireOperationalUser } from "@/lib/auth";
 import { formatarData, formatarReais } from "@/lib/formatacao";
 import { etiquetasEtapa, etiquetasPagamento, formasPagamento, idNumerico, modalidades } from "@/lib/venda";
@@ -20,7 +20,10 @@ const dataHistorico = new Intl.DateTimeFormat("pt-BR", {
 
 const tipos = { avista: "À vista", entrada: "Entrada", parcela: "Parcela", restante: "Restante na entrega" };
 
-export default async function VendaPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function VendaPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<ParametrosListagem & { origem?: string | string[] }>;
+}) {
   const user = await requireOperationalUser();
   const id = idNumerico((await params).id);
   if (!id) notFound();
@@ -28,13 +31,16 @@ export default async function VendaPage({ params }: { params: Promise<{ id: stri
   if (!dados) notFound();
 
   const { venda, parcelas } = dados;
-  const retorno = telasOperacionais[secaoDaVenda(venda.data_venda)];
+  const { origem, periodo, inicio, fim, q, pagina } = await searchParams;
+  const veioDoHistorico = origem === "historico" && temTela(user, "historico");
+  const retorno = telasOperacionais[veioDoHistorico ? "historico" : secaoDaVenda(venda.data_venda)];
+  const retornoHref = { pathname: retorno.href, query: veioDoHistorico ? { periodo, inicio, fim, q, pagina } : undefined };
   const podeProducao = temTela(user, "producao");
   const historico = podeProducao ? await lerHistoricoProducao(user.loja_id, id) : [];
   return (
     <>
       <header className="workspace-heading">
-        <Link className="text-link" href={retorno.href}>Voltar para {retorno.rotulo.toLowerCase()}</Link>
+        <Link className="text-link" href={retornoHref}>Voltar para {retorno.rotulo.toLowerCase()}</Link>
         <h1>{venda.descricao}</h1>
         <p>{venda.cliente} · Venda #{venda.id} · {formatarData(venda.data_venda)}</p>
       </header>

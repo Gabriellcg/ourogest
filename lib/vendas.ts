@@ -1,6 +1,6 @@
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { temTela, type AcessoOperacional } from "./acesso";
-import { dataDaLoja, secaoDaVenda, type SecaoVendas } from "./periodo-vendas";
+import { dataDaLoja, secaoDaVenda, type IntervaloVendas } from "./periodo-vendas";
 import { precoGramaQuilate } from "./calculo";
 import { lerConfiguracoes } from "./configuracoes";
 import { query, withTransaction } from "./db";
@@ -73,18 +73,31 @@ export async function listarClientesDaLoja(lojaId: number) {
 }
 
 export async function listarVendas(
-  lojaId: number, busca: string, pagina: number, secao: SecaoVendas, periodo: { inicio: string; fim: string },
+  lojaId: number,
+  busca: string,
+  pagina: number,
+  { intervalo, excluirMes }: { intervalo?: IntervaloVendas; excluirMes?: IntervaloVendas },
 ) {
-  const filtroMes = secao === "vendas" ? "(v.data_venda >= ? AND v.data_venda < ?)" : "NOT (v.data_venda >= ? AND v.data_venda < ?)";
+  const filtros = ["v.loja_id = ?", "(LOCATE(?, v.descricao) > 0 OR LOCATE(?, c.nome) > 0)"];
+  const valores: (string | number)[] = [lojaId, busca, busca];
+  if (intervalo) {
+    filtros.push("v.data_venda BETWEEN ? AND ?");
+    valores.push(intervalo.inicio, intervalo.fim);
+  }
+  if (excluirMes) {
+    filtros.push("v.data_venda NOT BETWEEN ? AND ?");
+    valores.push(excluirMes.inicio, excluirMes.fim);
+  }
+
   const rows = await query<VendaRow[]>(
     `SELECT v.id, v.descricao, c.nome AS cliente, CAST(v.data_venda AS CHAR) AS data_venda,
             f.valor, f.total_pago, f.saldo, v.etapa, f.status_pagamento
        FROM vendas v
        JOIN clientes c ON c.loja_id = v.loja_id AND c.id = v.cliente_id
        JOIN vendas_financeiro f ON f.loja_id = v.loja_id AND f.venda_id = v.id
-      WHERE v.loja_id = ? AND ${filtroMes} AND (LOCATE(?, v.descricao) > 0 OR LOCATE(?, c.nome) > 0)
+      WHERE ${filtros.join(" AND ")}
       ORDER BY v.data_venda DESC, v.id DESC LIMIT ? OFFSET ?`,
-    [lojaId, periodo.inicio, periodo.fim, busca, busca, vendasPorPagina + 1, (pagina - 1) * vendasPorPagina],
+    [...valores, vendasPorPagina + 1, (pagina - 1) * vendasPorPagina],
   );
 
   return { vendas: rows.slice(0, vendasPorPagina), temProxima: rows.length > vendasPorPagina };

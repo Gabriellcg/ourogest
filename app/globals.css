@@ -351,6 +351,25 @@ body {
   gap: .55rem;
 }
 
+.history-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: .75rem;
+  margin-bottom: 1rem;
+}
+
+.history-filter-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.history-filter-note {
+  color: var(--muted);
+  margin: 0 0 .75rem;
+}
+
 .table-scroll {
   overflow-x: auto;
 }
