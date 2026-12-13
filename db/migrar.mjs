@@ -1,7 +1,7 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import mysql from "mysql2/promise";
 
-const script = new URL("./migrations/001-telas-e-periodos.sql", import.meta.url);
+const diretorio = new URL("./migrations/", import.meta.url);
 let connection;
 try {
   connection = await mysql.createConnection({
@@ -13,8 +13,11 @@ try {
     multipleStatements: true,
     connectTimeout: 5000,
   });
-  await connection.query(await readFile(script, "utf8"));
-  console.log("Migração de permissões e histórico aplicada.");
+  const migracoes = (await readdir(diretorio)).filter(nome => /^\d+-.+\.sql$/.test(nome)).sort();
+  for (const nome of migracoes) {
+    await connection.query(await readFile(new URL(nome, diretorio), "utf8"));
+    console.log("Migração aplicada", nome);
+  }
 } catch (error) {
   console.error("Erro ao aplicar a migração", error.code ?? error.message);
   process.exitCode = 1;

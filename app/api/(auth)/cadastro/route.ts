@@ -4,7 +4,8 @@ import { z } from "zod";
 import { credenciaisCadastro } from "@/lib/credenciais";
 import { type SessionUser, hashPassword } from "@/lib/auth";
 import { bancoIndisponivel, mensagemBancoIndisponivel, withTransaction } from "@/lib/db";
-import { getSession } from "@/lib/session";
+import { getSession, type CredencialSessao } from "@/lib/session";
+import { credencialNova, inserirSessao } from "@/lib/sessoes-acesso";
 
 const cadastroSchema = credenciaisCadastro.extend({
   loja_nome: z.string().trim().min(2, "O nome da joalheria deve ter pelo menos 2 caracteres").max(150),
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
     const session = await getSession();
     const senhaHash = await hashPassword(senha);
 
-    const user = await withTransaction<SessionUser>(async (conn) => {
+    const { user, credencial } = await withTransaction<{ user: SessionUser; credencial: CredencialSessao }>(async (conn) => {
       const [loja] = await conn.execute<ResultSetHeader>(
         "INSERT INTO lojas (nome) VALUES (?)",
         [loja_nome],
@@ -47,20 +48,25 @@ export async function POST(request: Request) {
         "SELECT status_assinatura, trial_expira_em FROM lojas WHERE id = ?",
         [lojaId],
       );
+      const credencial = credencialNova(lojaId, usuario.insertId);
+      await inserirSessao(conn, credencial, true);
 
       return {
-        id: usuario.insertId,
-        loja_id: lojaId,
-        nome,
-        email: emailFormatado,
-        loja_nome,
-        papel: "dono",
-        status_assinatura: assinatura.status_assinatura,
-        trial_expira_em: assinatura.trial_expira_em.toISOString(),
+        credencial,
+        user: {
+          id: usuario.insertId,
+          loja_id: lojaId,
+          nome,
+          email: emailFormatado,
+          loja_nome,
+          papel: "dono",
+          status_assinatura: assinatura.status_assinatura,
+          trial_expira_em: assinatura.trial_expira_em.toISOString(),
+        },
       };
     });
 
-    session.user = { id: user.id, loja_id: user.loja_id };
+    session.user = credencial;
     await session.save();
 
     return NextResponse.json({ message: "Conta criada com sucesso!", user }, { status: 201 });

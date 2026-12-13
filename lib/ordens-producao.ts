@@ -4,7 +4,7 @@ import {
   etapasDisponiveis, precisaPesar, valorMaximoVenda, voltaEtapa, voltaParaAntesDaConferencia,
   type Movimento, type PreviaPeso,
 } from "./producao";
-import type { Etapa } from "./venda";
+import type { Etapa, OrigemProduto } from "./venda";
 
 interface PecaRow extends RowDataPacket {
   id: number;
@@ -15,6 +15,7 @@ interface PecaRow extends RowDataPacket {
   valor: number;
   ajuste_peso: number;
   ajuste_decisao: string | null;
+  origem_produto: OrigemProduto | null;
 }
 
 interface CartaoRow extends RowDataPacket {
@@ -24,6 +25,7 @@ interface CartaoRow extends RowDataPacket {
   data_venda: string;
   etapa: Etapa;
   gramas_final: number | null;
+  origem_produto: OrigemProduto | null;
   indice: number;
   total: number;
 }
@@ -50,12 +52,14 @@ export const pecasPorColuna = 20;
 export async function listarQuadro(lojaId: number, busca: string, pagina: number) {
   const inicio = (pagina - 1) * pecasPorColuna;
   const rows = await query<CartaoRow[]>(
-    `SELECT id, descricao, cliente, data_venda, etapa, gramas_final, indice, total FROM (
+    `SELECT id, descricao, cliente, data_venda, etapa, gramas_final, origem_produto, indice, total FROM (
        SELECT v.id, v.descricao, c.nome AS cliente, CAST(v.data_venda AS CHAR) AS data_venda, v.etapa, v.gramas_final,
+              vp.origem AS origem_produto,
               ROW_NUMBER() OVER (PARTITION BY v.etapa ORDER BY v.id DESC) AS indice,
               COUNT(*) OVER (PARTITION BY v.etapa) AS total
          FROM vendas v
          JOIN clientes c ON c.loja_id = v.loja_id AND c.id = v.cliente_id
+         LEFT JOIN vendas_produtos vp ON vp.loja_id = v.loja_id AND vp.venda_id = v.id
         WHERE v.loja_id = ? AND (LOCATE(?, v.descricao) > 0 OR LOCATE(?, c.nome) > 0)
      ) quadro WHERE indice > ? AND indice <= ?
      ORDER BY etapa, indice`,
@@ -66,8 +70,11 @@ export async function listarQuadro(lojaId: number, busca: string, pagina: number
 
 async function carregarPeca(conn: PoolConnection, lojaId: number, vendaId: number) {
   const [[peca]] = await conn.execute<PecaRow[]>(
-    `SELECT id, etapa, gramas, gramas_final, preco_grama, valor, ajuste_peso, ajuste_decisao
-       FROM vendas WHERE loja_id = ? AND id = ? FOR UPDATE`,
+    `SELECT v.id, v.etapa, v.gramas, v.gramas_final, v.preco_grama, v.valor, v.ajuste_peso, v.ajuste_decisao,
+            vp.origem AS origem_produto
+       FROM vendas v
+       LEFT JOIN vendas_produtos vp ON vp.loja_id = v.loja_id AND vp.venda_id = v.id
+      WHERE v.loja_id = ? AND v.id = ? FOR UPDATE`,
     [lojaId, vendaId],
   );
   if (!peca) throw new ErroProducao("Venda não encontrada.", 404);
@@ -145,7 +152,9 @@ export async function simularPeso(lojaId: number, vendaId: number, atual: Etapa,
   return withTransaction(async conn => {
     const peca = await carregarPeca(conn, lojaId, vendaId);
     validarEtapaAtual(peca, atual);
-    if (peca.gramas_final !== null || (atual !== "acabamento" && atual !== "pronta")) {
+    const destino = atual === "acabamento" ? "pronta" : "entregue";
+    if ((atual !== "acabamento" && atual !== "pronta") ||
+        !precisaPesar(destino, peca.gramas_final, peca.origem_produto === "pronta_entrega")) {
       throw new ErroProducao("A conferência de peso está disponível ao concluir a peça ou confirmar a entrega.", 409);
     }
     return calcularPrevia(conn, lojaId, peca, gramas);
@@ -164,7 +173,7 @@ export async function moverPeca(lojaId: number, vendaId: number, usuarioId: numb
       throw new ErroProducao("Informe o motivo da devolução.", 400);
     }
 
-    const exigePeso = !voltando && precisaPesar(dados.destino, peca.gramas_final);
+    const exigePeso = !voltando && precisaPesar(dados.destino, peca.gramas_final, peca.origem_produto === "pronta_entrega");
     if (exigePeso !== Boolean(dados.peso)) {
       throw new ErroProducao(exigePeso ? "Informe o peso final da peça." : "A etapa selecionada não recebe um novo peso final.", 400);
     }

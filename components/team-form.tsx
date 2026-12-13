@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { idsTelas } from "@/lib/acesso";
+import { telasPadrao } from "@/lib/acesso";
 import { TeamScreens } from "./team-screens";
 
 export function TeamForm() {
@@ -55,7 +55,7 @@ export function TeamForm() {
           <input name="senha" type="password" autoComplete="new-password" minLength={8} maxLength={72} required />
         </label>
       </fieldset>
-      <TeamScreens telas={idsTelas} disabled={pendente} />
+      <TeamScreens telas={telasPadrao} disabled={pendente} />
       {aviso && <p className={aviso.erro ? "form-error" : "form-success"} role={aviso.erro ? "alert" : "status"}>{aviso.texto}</p>}
       <button className="button tool-submit" disabled={pendente} type="submit">
         {pendente ? "Cadastrando…" : "Cadastrar funcionário"}

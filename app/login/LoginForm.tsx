@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Campo from "@/app/components/Campo";
+import styles from "@/app/components/auth.module.css";
 
 export default function LoginForm() {
     const router = useRouter();
@@ -29,7 +30,7 @@ export default function LoginForm() {
                 return;
             }
 
-            router.push("/dashboard");
+            router.push(dados.destino ?? "/dashboard");
             router.refresh();
         } catch {
             setErro("Não foi possível conectar ao servidor. Tente novamente.");
@@ -60,7 +61,7 @@ export default function LoginForm() {
             />
 
             {erro && (
-                <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                <p role="alert" className={styles.alert}>
                     {erro}
                 </p>
             )}
@@ -68,7 +69,7 @@ export default function LoginForm() {
             <button
                 type="submit"
                 disabled={carregando}
-                className="w-full rounded-lg bg-ouro px-4 py-2.5 font-medium text-white transition hover:bg-ouro-escuro disabled:opacity-60"
+                className={styles.primary}
             >
                 {carregando ? "Entrando..." : "Entrar"}
             </button>

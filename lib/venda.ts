@@ -15,6 +15,11 @@ export const modalidades = {
   parcelado: "Parcelado",
 } as const;
 
+export const origensProduto = {
+  fabricacao: "Para fabricação",
+  pronta_entrega: "Pronta entrega",
+} as const;
+
 export const etiquetasEtapa = {
   pedido: "Pedido",
   producao: "Produção",
@@ -34,6 +39,7 @@ export type FormaPagamento = keyof typeof formasPagamento;
 export type Modalidade = keyof typeof modalidades;
 export type Etapa = keyof typeof etiquetasEtapa;
 export type EstadoPagamento = keyof typeof etiquetasPagamento;
+export type OrigemProduto = keyof typeof origensProduto;
 
 const valorMaximo = 9_999_999_999.99;
 export const maximoParcelas = 60;
@@ -59,6 +65,11 @@ export const pagamentoSchema = z.object({
 
 export const vendaSchema = z.object({
   cliente: clienteSchema,
+  produto: z.object({
+    id: z.int().positive("Selecione um produto."),
+    origem: z.enum(Object.keys(origensProduto) as OrigemProduto[], { error: "Selecione a origem do produto." }),
+    requisicao: z.uuid({ version: "v4", error: "A identificação da venda é inválida." }).optional(),
+  }).optional(),
   descricao: z.string().trim().min(2, "Informe a descrição da peça.").max(200),
   quilate: z.literal(quilates, { error: "Selecione um quilate válido." }),
   gramas: z.number({ error: "Informe um peso válido." }).nonnegative()

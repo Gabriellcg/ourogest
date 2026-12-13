@@ -30,4 +30,9 @@ describe("etapas da produção", () => {
       peso: { gramas: 3.2, ajuste: -10, motivo: "  Conferência  " },
     })).toMatchObject({ peso: { gramas: 3.2, ajuste: -10, motivo: "Conferência" } });
   });
+
+  it("dispensa a pesagem na entrega de estoque e mantém a conferência se a peça voltar à fabricação", () => {
+    expect(precisaPesar("entregue", null, true)).toBe(false);
+    expect(precisaPesar("pronta", null, true)).toBe(true);
+  });
 });

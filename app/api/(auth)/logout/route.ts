@@ -1,10 +1,16 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
+import { encerrarSessaoPropria } from "@/lib/sessoes-acesso";
 
 export async function POST() {
   try {
     const session = await getSession();
-    session.destroy();
+    const credencial = session.user;
+    try {
+      if (credencial?.token) await encerrarSessaoPropria(credencial);
+    } finally {
+      session.destroy();
+    }
 
     return NextResponse.json({ message: "Sessão encerrada com sucesso." });
   } catch (error) {

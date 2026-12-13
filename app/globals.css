@@ -1,34 +1,32 @@
 @import "tailwindcss";
 
 :root {
-  --background: #faf7f0;
-  --foreground: #2b2b2e;
+  --brand-gold: #d09b1d;
+  --brand-black: #000000;
+  --brand-light: #f7f7f7;
+  --gold-hover: color-mix(in srgb, var(--brand-gold) 83%, var(--brand-light));
+  --gold-on-light: color-mix(in srgb, var(--brand-gold) 64%, var(--brand-black));
+  --surface-muted: color-mix(in srgb, var(--brand-light) 95%, var(--brand-black));
+  --paper: white;
+  --muted: color-mix(in srgb, var(--brand-black) 65%, var(--brand-light));
+  --line: color-mix(in srgb, var(--brand-light) 86%, var(--brand-black));
+  --control-border: color-mix(in srgb, var(--brand-light) 55%, var(--brand-black));
+  --state-error: #902323;
+  --state-success: #28543c;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-ouro: #b8892b;
-  --color-ouro-escuro: #8f6a1c;
-  --color-grafite: #2b2b2e;
-  --color-marfim: #faf7f0;
+  --color-background: var(--brand-light);
+  --color-foreground: var(--brand-black);
+  --color-ouro: var(--brand-gold);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--brand-light);
+  color: var(--brand-black);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
-}
-
-:root {
-  --ivory: #f6f2e9;
-  --paper: #fffdf8;
-  --ink: #251f19;
-  --muted: #625747;
-  --gold: #815417;
-  --line: #dfd6c9;
 }
 
 .workspace-content h1 {
@@ -48,12 +46,13 @@ body {
 
 .card {
   display: grid;
-  gap: 1.25rem;
+  align-content: start;
+  gap: 1rem;
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 1rem;
   background: var(--paper);
-  padding: clamp(1.5rem, 5vw, 2.75rem);
+  padding: clamp(1.25rem, 3vw, 1.75rem);
 }
 
 
@@ -62,17 +61,17 @@ body {
   min-height: 2.75rem;
   align-items: center;
   justify-content: center;
-  border: 1px solid transparent;
+  border: 1px solid var(--gold-on-light);
   border-radius: .45rem;
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--brand-gold);
+  color: var(--brand-black);
   padding: .65rem 1.1rem;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
 
-.button:hover { background: #45382a; }
+.button:hover { background: var(--gold-hover); }
 
 .button:disabled {
   opacity: .65;
@@ -80,23 +79,28 @@ body {
 }
 
 .button--secondary {
-  border-color: #a99b88;
+  border-color: var(--control-border);
   background: transparent;
-  color: var(--ink);
+  color: var(--brand-black);
 }
 
-.button--secondary:hover { background: var(--ivory); }
+.button--secondary:hover { background: var(--surface-muted); }
 
 .text-link {
-  color: var(--gold);
+  color: var(--gold-on-light);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: .2em;
 }
 
 .workspace-content :focus-visible {
-  outline: 2px solid var(--gold);
+  outline: 2px solid var(--gold-on-light);
   outline-offset: 3px;
+}
+
+.sidebar :focus-visible {
+  outline: 2px solid var(--brand-gold);
+  outline-offset: 2px;
 }
 
 .account-details {
@@ -120,23 +124,24 @@ body {
 }
 
 
-.form-error {
-  color: #902323;
+.workspace-content .form-error {
+  color: var(--state-error);
 }
 
 
 .workspace-content {
   display: grid;
-  gap: 1.5rem;
+  align-content: start;
+  gap: clamp(1rem, 1.7vw, 1.375rem);
   width: 100%;
   max-width: 78rem;
   min-width: 0;
-  padding: clamp(1.25rem, 4.5vw, 3.5rem);
+  padding: clamp(1.25rem, 3.5vw, 2.75rem);
 }
 
 .workspace-heading {
   display: grid;
-  gap: .6rem;
+  gap: .4rem;
 }
 
 .dashboard-card,
@@ -159,8 +164,9 @@ body {
 .tool-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
   align-items: start;
-  gap: 1rem;
+  gap: .85rem 1rem;
   min-width: 0;
   margin: 0;
   border: 0;
@@ -185,10 +191,10 @@ body {
   width: 100%;
   min-width: 0;
   min-height: 2.8rem;
-  border: 1px solid #a99b88;
+  border: 1px solid var(--control-border);
   border-radius: .45rem;
-  background: white;
-  color: var(--ink);
+  background: var(--paper);
+  color: var(--brand-black);
   padding: .55rem .65rem;
   font: inherit;
   font-size: 1rem;
@@ -203,11 +209,12 @@ body {
 }
 
 .tool-submit {
+  align-self: start;
   justify-self: start;
 }
 
-.form-success {
-  color: #28543c;
+.workspace-content .form-success {
+  color: var(--state-success);
 }
 
 .estimate-card {
@@ -234,7 +241,7 @@ body {
 
 .estimate-weight {
   margin: .15rem 0 .95rem;
-  color: var(--ink);
+  color: var(--brand-black);
   font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(1.75rem, 4vw, 2.6rem);
   overflow-wrap: anywhere;
@@ -262,7 +269,7 @@ body {
 .estimate-total {
   border-top: 1px solid var(--line);
   padding-top: .75rem;
-  color: var(--gold);
+  color: var(--gold-on-light);
   font-weight: 700;
 }
 
@@ -355,7 +362,6 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   align-items: end;
   gap: .75rem;
-  margin-bottom: 1rem;
 }
 
 .history-filter-actions {
@@ -412,15 +418,15 @@ body {
   white-space: nowrap;
   border-radius: .3rem;
   padding: .15rem .45rem;
-  background: var(--ivory);
+  background: var(--surface-muted);
   color: var(--muted);
   font-size: .82rem;
   font-weight: 600;
 }
 
-.payment-status--pago { background: #e3eee5; color: #28543c; }
-.payment-status--parcial { background: #f5e8ce; color: #734611; }
-.payment-status--atrasado { background: #fbe6e1; color: #902323; }
+.payment-status--pago { background: #e3eee5; color: var(--state-success); }
+.payment-status--parcial { background: color-mix(in srgb, var(--brand-gold) 22%, var(--brand-light)); color: var(--brand-black); }
+.payment-status--atrasado { background: #fbe6e1; color: var(--state-error); }
 
 .sale-metrics {
   display: grid;
@@ -521,9 +527,9 @@ body {
 .production-column {
   min-width: 0;
   border: 1px solid var(--line);
-  border-top: .2rem solid #ad874d;
+  border-top: .2rem solid var(--brand-gold);
   border-radius: .75rem;
-  background: #efe9de;
+  background: var(--surface-muted);
   padding: .75rem;
 }
 
@@ -575,7 +581,7 @@ body {
 
 .production-control > summary {
   width: fit-content;
-  color: var(--gold);
+  color: var(--gold-on-light);
   padding: .35rem 0;
   font-size: .9rem;
   font-weight: 650;
@@ -593,10 +599,10 @@ body {
   width: 100%;
   min-height: 3rem;
   resize: vertical;
-  border: 1px solid #a99b88;
+  border: 1px solid var(--control-border);
   border-radius: .45rem;
-  background: white;
-  color: var(--ink);
+  background: var(--paper);
+  color: var(--brand-black);
   padding: .55rem .65rem;
   font: inherit;
   font-weight: 400;
@@ -640,8 +646,9 @@ body {
 }
 
 .reminder-tabs [aria-current="page"] {
-  background: var(--ink);
-  color: var(--paper);
+  border-color: var(--gold-on-light);
+  background: var(--brand-gold);
+  color: var(--brand-black);
 }
 
 .reminder-list {
@@ -701,7 +708,7 @@ body {
   min-height: 1rem;
   margin: 0;
   padding: 0;
-  accent-color: var(--gold);
+  accent-color: var(--gold-on-light);
 }
 
 .team-screens-form {

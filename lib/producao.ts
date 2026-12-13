@@ -45,8 +45,8 @@ export function voltaEtapa(atual: Etapa, destino: Etapa): boolean {
   return etapas.indexOf(destino) < etapas.indexOf(atual);
 }
 
-export function precisaPesar(destino: Etapa, pesoFinal: number | null): boolean {
-  return pesoFinal === null && (destino === "pronta" || destino === "entregue");
+export function precisaPesar(destino: Etapa, pesoFinal: number | null, prontaEntrega = false): boolean {
+  return pesoFinal === null && (destino === "pronta" || (destino === "entregue" && !prontaEntrega));
 }
 
 export function voltaParaAntesDaConferencia(destino: Etapa): boolean {

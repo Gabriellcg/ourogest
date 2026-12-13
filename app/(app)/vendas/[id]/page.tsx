@@ -7,7 +7,7 @@ import { telasOperacionais, temTela } from "@/lib/acesso";
 import { secaoDaVenda, type ParametrosListagem } from "@/lib/periodo-vendas";
 import { requireOperationalUser } from "@/lib/auth";
 import { formatarData, formatarReais } from "@/lib/formatacao";
-import { etiquetasEtapa, etiquetasPagamento, formasPagamento, idNumerico, modalidades } from "@/lib/venda";
+import { etiquetasEtapa, etiquetasPagamento, formasPagamento, idNumerico, modalidades, origensProduto } from "@/lib/venda";
 import { lerHistoricoProducao, lerVenda } from "@/lib/vendas";
 
 export const metadata: Metadata = { title: "Detalhe da venda" };
@@ -31,6 +31,7 @@ export default async function VendaPage({ params, searchParams }: {
   if (!dados) notFound();
 
   const { venda, parcelas } = dados;
+  const prontaEntrega = venda.origem_produto === "pronta_entrega";
   const { origem, periodo, inicio, fim, q, pagina } = await searchParams;
   const veioDoHistorico = origem === "historico" && temTela(user, "historico");
   const retorno = telasOperacionais[veioDoHistorico ? "historico" : secaoDaVenda(venda.data_venda)];
@@ -52,7 +53,12 @@ export default async function VendaPage({ params, searchParams }: {
           <div><dt>Saldo</dt><dd>{formatarReais(venda.saldo)}</dd></div>
         </dl>
         <p>{modalidades[venda.modalidade]} · {etiquetasEtapa[venda.etapa]} · <span className={`payment-status payment-status--${venda.status_pagamento}`}>{etiquetasPagamento[venda.status_pagamento]}</span></p>
-        <p>{venda.quilate}k{venda.gramas > 0 ? ` · ${decimal.format(venda.gramas)} g estimados` : ""}{venda.preco_grama === null ? "" : ` · ${formatarReais(venda.preco_grama)} por grama na venda`}</p>
+        <p>
+          {venda.origem_produto && origensProduto[venda.origem_produto] + " · "}
+          {venda.quilate}k
+          {venda.gramas > 0 && " · " + decimal.format(venda.gramas) + (prontaEntrega ? " g cadastrados" : " g estimados")}
+          {venda.preco_grama !== null && " · " + formatarReais(venda.preco_grama) + " por grama na venda"}
+        </p>
       </section>
 
       {podeProducao && <section className="card sale-card" aria-labelledby="producao-title">
@@ -69,6 +75,7 @@ export default async function VendaPage({ params, searchParams }: {
           </dl>
         )}
         <ProductionForm vendaId={venda.id} atual={venda.etapa} pesoFinal={venda.gramas_final}
+          prontaEntrega={prontaEntrega}
           key={`${venda.id}-${venda.etapa}-${venda.gramas_final}`} />
         {historico.length > 0 && (
           <div>

@@ -1,19 +1,26 @@
 import { getIronSession, type SessionOptions } from "iron-session";
 import { cookies } from "next/headers";
+import { duracaoSessaoSegundos } from "./planos";
+
+export interface CredencialSessao {
+  id: number;
+  loja_id: number;
+  token: string;
+}
 
 export interface SessionData {
-  user?: { id: number; loja_id: number };
+  user?: CredencialSessao;
 }
 
 export const sessionOptions: SessionOptions = {
   password: process.env.SESSION_SECRET as string,
   cookieName: "ourogest_session",
-  ttl: 60 * 60 * 2,
+  ttl: duracaoSessaoSegundos,
   cookieOptions: {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    maxAge: 60 * 60 * 2,
+    maxAge: duracaoSessaoSegundos,
     path: "/",
   },
 };

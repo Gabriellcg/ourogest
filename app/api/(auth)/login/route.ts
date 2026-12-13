@@ -4,6 +4,8 @@ import { z } from "zod";
 import { type SessionUser, verifyPassword } from "@/lib/auth";
 import { bancoIndisponivel, mensagemBancoIndisponivel, query } from "@/lib/db";
 import { getSession } from "@/lib/session";
+import { mensagemLimite } from "@/lib/planos";
+import { abrirSessao } from "@/lib/sessoes-acesso";
 
 const loginSchema = z.object({
   email: z.string().trim().max(190).email("Informe um e-mail válido"),
@@ -51,11 +53,23 @@ export async function POST(request: Request) {
       trial_expira_em: usuario.trial_expira_em?.toISOString() ?? null,
     };
 
+    const resultado = await abrirSessao(user.loja_id, user.id);
+    if (resultado.tipo === "invalido") {
+      return NextResponse.json({ error: "E-mail ou senha incorretos." }, { status: 401 });
+    }
+    if (resultado.tipo === "lotado") {
+      return NextResponse.json({
+        error: mensagemLimite(resultado.ocupadas, resultado.limite),
+        ocupadas: resultado.ocupadas,
+        limite: resultado.limite,
+      }, { status: 409 });
+    }
     const session = await getSession();
-    session.user = { id: user.id, loja_id: user.loja_id };
+    session.user = resultado.credencial;
     await session.save();
 
-    return NextResponse.json({ message: "Login feito com sucesso!", user });
+    const destino = { operacional: "/dashboard", gestao: "/acessos", assinatura: "/assinatura" }[resultado.tipo];
+    return NextResponse.json({ message: "Login feito com sucesso!", user, destino });
   } catch (error) {
     console.error("Erro ao fazer login", error);
     if (bancoIndisponivel(error)) {

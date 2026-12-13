@@ -9,7 +9,7 @@ export async function proxy(request: NextRequest) {
     sessionOptions,
   );
 
-  if (!session.user) {
+  if (!session.user?.token) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
@@ -24,9 +24,12 @@ export const config = {
     "/producao/:path*",
     "/lembretes/:path*",
     "/clientes/:path*",
+    "/produtos/:path*",
+    "/pronta-entrega/:path*",
     "/vendas/:path*",
     "/configuracoes/:path*",
     "/equipe/:path*",
+    "/acessos/:path*",
     "/assinatura/:path*",
   ],
 };

@@ -1,10 +1,10 @@
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { temTela, type AcessoOperacional } from "./acesso";
 import { dataDaLoja, secaoDaVenda, type IntervaloVendas } from "./periodo-vendas";
-import { precoGramaQuilate } from "./calculo";
+import { precoGramaQuilate, type Quilate } from "./calculo";
 import { lerConfiguracoes } from "./configuracoes";
 import { query, withTransaction } from "./db";
-import type { EstadoPagamento, Etapa, FormaPagamento, Modalidade, NovaVenda } from "./venda";
+import type { EstadoPagamento, Etapa, FormaPagamento, Modalidade, NovaVenda, OrigemProduto } from "./venda";
 
 interface ClienteRow extends RowDataPacket {
   id: number;
@@ -25,6 +25,7 @@ interface VendaRow extends RowDataPacket {
 }
 
 interface VendaDetalheRow extends VendaRow {
+  origem_produto: OrigemProduto | null;
   quilate: number;
   gramas: number;
   preco_grama: number | null;
@@ -32,6 +33,24 @@ interface VendaDetalheRow extends VendaRow {
   gramas_final: number | null;
   ajuste_peso: number;
   ajuste_motivo: string | null;
+}
+
+interface ProdutoVendaRow extends RowDataPacket {
+  nome: string;
+  quilate: Quilate;
+  peso_gramas: number | null;
+}
+
+interface VendaProdutoRow extends RowDataPacket {
+  venda_id: number;
+  produto_id: number;
+  origem: OrigemProduto;
+}
+
+export class ErroVenda extends Error {
+  constructor(message: string, readonly status: 404 | 409) {
+    super(message);
+  }
 }
 
 interface ParcelaRow extends RowDataPacket {
@@ -105,13 +124,14 @@ export async function listarVendas(
 
 export async function lerVenda(lojaId: number, vendaId: number, acesso: AcessoOperacional) {
   const [venda] = await query<VendaDetalheRow[]>(
-    `SELECT v.id, v.descricao, v.quilate, v.gramas, v.preco_grama, v.modalidade, v.etapa,
+    `SELECT v.id, v.descricao, v.quilate, v.gramas, v.preco_grama, v.modalidade, v.etapa, vp.origem AS origem_produto,
             v.gramas_final, v.ajuste_peso, v.ajuste_motivo,
             c.nome AS cliente, CAST(v.data_venda AS CHAR) AS data_venda,
             f.valor, f.total_pago, f.saldo, f.status_pagamento
        FROM vendas v
        JOIN clientes c ON c.loja_id = v.loja_id AND c.id = v.cliente_id
        JOIN vendas_financeiro f ON f.loja_id = v.loja_id AND f.venda_id = v.id
+       LEFT JOIN vendas_produtos vp ON vp.loja_id = v.loja_id AND vp.venda_id = v.id
       WHERE v.loja_id = ? AND v.id = ?`,
     [lojaId, vendaId],
   );
@@ -150,18 +170,47 @@ export async function lerIndicadores(lojaId: number) {
   return indicadores;
 }
 
-export async function criarVenda(lojaId: number, usuarioId: number, dados: NovaVenda): Promise<number | null> {
+export async function criarVenda(lojaId: number, usuarioId: number, dados: NovaVenda): Promise<number> {
   const { cotacao_ouro_24k } = await lerConfiguracoes(lojaId);
-  const precoGrama = precoGramaQuilate(cotacao_ouro_24k, dados.quilate);
 
   return withTransaction(async conn => {
+    const { produto, pagamento } = dados;
+    let pecaPronta: ProdutoVendaRow | undefined;
+    if (produto) {
+      // A leitura bloqueante do produto serializa novas vendas da mesma peça.
+      const [[cadastro]] = await conn.execute<ProdutoVendaRow[]>(
+        "SELECT nome, quilate, peso_gramas FROM produtos WHERE loja_id = ? AND id = ? FOR UPDATE",
+        [lojaId, produto.id],
+      );
+      if (!cadastro) throw new ErroVenda("Produto não encontrado.", 404);
+      if (produto.requisicao) {
+        const [[registrada]] = await conn.execute<VendaProdutoRow[]>(
+          "SELECT venda_id, produto_id, origem FROM vendas_produtos WHERE loja_id = ? AND requisicao_id = ?",
+          [lojaId, produto.requisicao],
+        );
+        if (registrada) {
+          if (registrada.produto_id === produto.id && registrada.origem === produto.origem) return registrada.venda_id;
+          throw new ErroVenda("Esta tentativa já foi associada a outra venda.", 409);
+        }
+      }
+      if (produto.origem === "pronta_entrega") {
+        const [estoque] = await conn.execute<ResultSetHeader>(
+          `UPDATE estoque_pronta_entrega SET quantidade = quantidade - 1, versao = versao + 1
+            WHERE loja_id = ? AND produto_id = ? AND quantidade > 0`,
+          [lojaId, produto.id],
+        );
+        if (!estoque.affectedRows) throw new ErroVenda("Este produto está sem estoque à pronta entrega. Selecione outro item.", 409);
+        pecaPronta = cadastro;
+      }
+    }
+
     let clienteId: number;
     if (dados.cliente.tipo === "existente") {
       const [[cliente]] = await conn.execute<ClienteRow[]>(
         "SELECT id FROM clientes WHERE loja_id = ? AND id = ? FOR UPDATE",
         [lojaId, dados.cliente.id],
       );
-      if (!cliente) return null;
+      if (!cliente) throw new ErroVenda("Cliente não encontrado.", 404);
       clienteId = cliente.id;
     } else {
       const [cliente] = await conn.execute<ResultSetHeader>(
@@ -171,19 +220,42 @@ export async function criarVenda(lojaId: number, usuarioId: number, dados: NovaV
       clienteId = cliente.insertId;
     }
 
-    const { pagamento } = dados;
+    const descricao = pecaPronta?.nome ?? dados.descricao;
+    const quilate = pecaPronta?.quilate ?? dados.quilate;
+    const gramas = pecaPronta ? pecaPronta.peso_gramas ?? 0 : dados.gramas;
+    const pesoFinal = pecaPronta?.peso_gramas ?? null;
+    const precoGrama = precoGramaQuilate(cotacao_ouro_24k, quilate);
     await conn.query("SET @ouro_usuario = ?", [usuarioId]);
     let venda: ResultSetHeader;
     try {
       [venda] = await conn.execute<ResultSetHeader>(
-          `INSERT INTO vendas (loja_id, cliente_id, descricao, quilate, gramas, valor, modalidade, preco_grama, data_venda)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [lojaId, clienteId, dados.descricao, dados.quilate, dados.gramas, dados.valor, pagamento.modalidade, precoGrama, dataDaLoja()],
+        `INSERT INTO vendas (
+           loja_id, cliente_id, descricao, quilate, gramas, valor, modalidade, preco_grama, data_venda,
+           etapa, gramas_final, ajuste_decisao
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          lojaId, clienteId, descricao, quilate, gramas, dados.valor, pagamento.modalidade, precoGrama, dataDaLoja(),
+          pecaPronta ? "pronta" : "pedido", pesoFinal, pesoFinal === null ? null : "sem_ajuste",
+        ],
       );
     } finally {
       await conn.query("SET @ouro_usuario = NULL");
     }
     const vendaId = venda.insertId;
+
+    if (produto) {
+      try {
+        await conn.execute(
+          "INSERT INTO vendas_produtos (loja_id, venda_id, produto_id, origem, requisicao_id) VALUES (?, ?, ?, ?, ?)",
+          [lojaId, vendaId, produto.id, produto.origem, produto.requisicao ?? null],
+        );
+      } catch (error) {
+        if (error && typeof error === "object" && "code" in error && error.code === "ER_DUP_ENTRY") {
+          throw new ErroVenda("Esta tentativa já foi associada a outra venda.", 409);
+        }
+        throw error;
+      }
+    }
 
     await conn.execute("CALL gerar_parcelas(?, ?, ?, ?, ?, ?)", [
       lojaId, vendaId, pagamento.modalidade,

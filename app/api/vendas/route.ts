@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { temTela } from "@/lib/acesso";
 import { vendaSchema } from "@/lib/venda";
-import { criarVenda } from "@/lib/vendas";
+import { criarVenda, ErroVenda } from "@/lib/vendas";
 
 export async function POST(request: Request) {
   try {
@@ -21,10 +21,10 @@ export async function POST(request: Request) {
     }
 
     const id = await criarVenda(user.loja_id, user.id, dados.data);
-    if (id === null) return NextResponse.json({ error: "Cliente não encontrado." }, { status: 404 });
 
     return NextResponse.json({ id }, { status: 201 });
   } catch (error) {
+    if (error instanceof ErroVenda) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error("Erro ao criar a venda", error);
     return NextResponse.json({ error: "Não foi possível registrar a venda." }, { status: 500 });
   }

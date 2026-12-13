@@ -46,3 +46,21 @@ describe("condições de pagamento na venda", () => {
     }).success).toBe(false);
   });
 });
+
+describe("produto na venda", () => {
+  const avista = { ...venda, pagamento: { modalidade: "avista", forma: "pix" } };
+
+  it("mantém a peça avulsa e aceita os dois tipos de produto", () => {
+    expect(vendaSchema.safeParse(avista).success).toBe(true);
+    for (const origem of ["fabricacao", "pronta_entrega"]) {
+      expect(vendaSchema.safeParse({ ...avista, produto: { id: 12, origem } }).success).toBe(true);
+    }
+  });
+
+  it("valida o produto e a identificação da tentativa", () => {
+    expect(vendaSchema.safeParse({ ...avista, produto: { id: 0, origem: "pronta_entrega" } }).success).toBe(false);
+    expect(vendaSchema.safeParse({
+      ...avista, produto: { id: 12, origem: "pronta_entrega", requisicao: "tentativa-invalida" },
+    }).success).toBe(false);
+  });
+});

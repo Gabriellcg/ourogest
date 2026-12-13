@@ -1,8 +1,8 @@
-import type { RowDataPacket } from "mysql2/promise";
+import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { z } from "zod";
 import { idsTelas, interpretarTelas, type Tela } from "./acesso";
 import { hashPassword } from "./auth";
-import { query, execute } from "./db";
+import { query, execute, withTransaction } from "./db";
 
 interface FuncionarioRow extends RowDataPacket {
   id: number;
@@ -42,16 +42,21 @@ export async function definirAcessoFuncionario(
 ) {
   const ativo = dados.ativo === undefined ? null : Number(dados.ativo);
   const telas = dados.telas === undefined ? null : JSON.stringify(interpretarTelas(dados.telas));
-  const result = await execute(
-    `UPDATE usuarios SET ativo = COALESCE(?, ativo), telas_acesso = COALESCE(?, telas_acesso)
-      WHERE loja_id = ? AND id = ? AND papel = 'funcionario'`,
-    [ativo, telas, lojaId, usuarioId],
-  );
-  if (result.affectedRows > 0) return true;
-
-  const [row] = await query<RowDataPacket[]>(
-    "SELECT id FROM usuarios WHERE loja_id = ? AND id = ? AND papel = 'funcionario'",
-    [lojaId, usuarioId],
-  );
-  return Boolean(row);
+  return withTransaction(async conn => {
+    if (ativo !== null) await conn.execute("SELECT id FROM lojas WHERE id = ? FOR UPDATE", [lojaId]);
+    const [result] = await conn.execute<ResultSetHeader>(
+      `UPDATE usuarios SET ativo = COALESCE(?, ativo), telas_acesso = COALESCE(?, telas_acesso)
+        WHERE loja_id = ? AND id = ? AND papel = 'funcionario'`,
+      [ativo, telas, lojaId, usuarioId],
+    );
+    if (result.affectedRows > 0) {
+      if (ativo === 0) await conn.execute("DELETE FROM sessoes_acesso WHERE loja_id = ? AND usuario_id = ?", [lojaId, usuarioId]);
+      return true;
+    }
+    const [[row]] = await conn.execute<RowDataPacket[]>(
+      "SELECT id FROM usuarios WHERE loja_id = ? AND id = ? AND papel = 'funcionario'",
+      [lojaId, usuarioId],
+    );
+    return Boolean(row);
+  });
 }

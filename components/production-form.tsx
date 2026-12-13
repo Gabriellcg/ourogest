@@ -11,10 +11,11 @@ import { etiquetasEtapa, type Etapa } from "@/lib/venda";
 
 const decimal = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 
-export function ProductionForm({ vendaId, atual, pesoFinal }: {
+export function ProductionForm({ vendaId, atual, pesoFinal, prontaEntrega = false }: {
   vendaId: number;
   atual: Etapa;
   pesoFinal: number | null;
+  prontaEntrega?: boolean;
 }) {
   const router = useRouter();
   const destinos = etapasDisponiveis(atual);
@@ -25,7 +26,7 @@ export function ProductionForm({ vendaId, atual, pesoFinal }: {
   const [pendente, setPendente] = useState<"simular" | "mover" | null>(null);
   const [erro, setErro] = useState("");
   const voltando = destino !== "" && voltaEtapa(atual, destino);
-  const pesar = destino !== "" && !voltando && precisaPesar(destino, pesoFinal);
+  const pesar = destino !== "" && !voltando && precisaPesar(destino, pesoFinal, prontaEntrega);
 
   async function enviar(dados: unknown) {
     const validado = producaoSchema.safeParse(dados);

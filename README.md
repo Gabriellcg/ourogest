@@ -1,8 +1,8 @@
 # 💎 OuroGest — Sistema Web de Gestão e Vendas para Joalherias
 
-Sistema web Multi-loja (SaaS) para venda de ouro sob medida: cálculo de gramas pela medida geométrica e quilate, registro de vendas com controle de parcelamento, acompanhamento de etapas de produção e entregas, ajuste de peso final na balança e lembretes de recompra e cobrança via WhatsApp.
+O OuroGest é um sistema web para joalherias que vendem peças sob medida e à pronta entrega. Cada loja gerencia clientes, catálogo, estoque, produção, pagamentos e acessos da equipe. O sistema calcula o peso estimado das peças por medida e quilate e reúne lembretes de cobrança e recompra via WhatsApp.
 
-**Versão da documentação** 1.3 (10/12/2026)
+**Versão da documentação** 1.4 (13/12/2026)
 
 ---
 
@@ -29,12 +29,14 @@ Use `npm.cmd test` para rodar os testes, `npm.cmd run lint` para verificar o có
 ## 🚀 Stack e Tecnologias
 
 - **Front-end e Rotas:** Next.js (App Router) com TypeScript
-- **Estilização:** Tailwind CSS e CSS da interface com paleta em dourado, grafite e marfim
+- **Estilização** — Tailwind CSS e CSS da interface com dourado (`#D09B1D`), preto (`#000000`) e cinza claro (`#F7F7F7`)
 - **Banco de Dados:** MariaDB (suporte a Stored Procedures, Triggers, Views e colunas calculadas)
 - **Acesso ao Banco:** `mysql2/promise` (Pool de conexões, suporte a `CALL` e transações)
 - **Autenticação e Sessão:** `bcryptjs` (hash de senhas) e `iron-session` (cookie HTTP-Only criptografado)
 - **Validação:** Zod (no cliente e no servidor)
 - **Infraestrutura:** Docker / Docker Compose
+
+O login, o cadastro e a tela de assinatura compartilham a identidade visual com fundo preto e a foto de ouro em `public/ourogest-barras.webp`. No painel, formulários, filtros e cartões usam um layout mais compacto com adaptação para celular.
 
 ---
 
@@ -49,6 +51,16 @@ O **OuroGest** opera no modelo Multi-loja (SaaS), garantindo isolamento total on
 
 O cadastro cria a loja, o dono e a sessão. Login e cadastro informam erros de validação e indisponibilidade do banco. O menu lateral mostra as telas disponíveis e oferece a opção de sair. O painel exibe os dados da conta e, durante o teste, a data de término.
 
+### Planos e acessos simultâneos
+
+O teste grátis dura **7 dias** e inclui **3 acessos simultâneos**. Os planos ativos têm **1, 3 ou 5 vagas** por loja. Lojas ativas já cadastradas começam com 3 vagas até que o plano seja configurado.
+
+Cada conta em uso, incluindo a do dono, ocupa uma vaga. Abas do mesmo navegador compartilham a sessão. Um novo login da mesma conta transfere a sessão. Sair ou ficar 20 minutos sem atividade libera a vaga, e uma sessão dura no máximo 2 horas a partir do login.
+
+Em **Acessos simultâneos** (`/acessos`), o dono vê a ocupação, os usuários conectados e a última atividade. Pode encerrar outra sessão. Com o limite atingido, o dono entra na área de gestão e usa **Entrar no painel** assim que liberar uma vaga.
+
+O operador da cobrança pode ativar ou trocar um plano após confirmar o pagamento. Execute `npm.cmd run db:ativar-plano -- dono@exemplo.com 3` a partir do projeto. O comando aceita 1, 3 ou 5, preserva as vagas ativas ao aumentar a capacidade e pede que as vagas em excesso sejam liberadas ao reduzir.
+
 ---
 
 ## 🗄️ Modelo de Dados (MariaDB)
@@ -59,10 +71,14 @@ O banco de dados `ourogest` utiliza chaves compostas com `loja_id` para impedir 
 1. **`lojas`**: Cadastro da joalheria, `status_assinatura` (`'trial'`, `'ativa'`, `'vencida'`, `'bloqueada'`) e `trial_expira_em`.
 2. **`usuarios`** armazena e-mail único, hash da senha, vínculo com a loja, papel, estado ativo e permissões individuais em `telas_acesso`.
 3. **`configuracoes`**: Cotação do ouro 24k, mão de obra padrão, dias para recompra e tolerância de peso.
-4. **`clientes`**: Nome, telefone e data do último contato (`ultimo_contato`).
+4. **`clientes`** armazena nome, telefone, e-mail e data do último contato (`ultimo_contato`).
 5. **`vendas`**: Peça, quilate, gramas estimadas, valor, etapa da produção, modalidade de pagamento, preço do grama no dia, peso final, ajuste de peso e valor final (coluna calculada).
 6. **`parcelas`**: Pagamentos combinados (tipo, valor, vencimento, data/valor pagos e forma de pagamento).
 7. **`vendas_historico`**: Auditoria de cada mudança de etapa da produção (quem alterou, quando e motivo).
+8. **`produtos`** guarda o catálogo de cada loja com nome, código opcional, quilate, peso e preço.
+9. **`estoque_pronta_entrega`** vincula produtos da própria loja à quantidade disponível. A versão do registro evita sobrescrever alterações feitas por outro operador.
+10. **`sessoes_acesso`** registra a sessão por conta, a ocupação da vaga, a última atividade e a validade. A loja guarda o limite contratado em `plano_acessos`.
+11. **`vendas_produtos`** vincula a venda ao produto da própria loja, registra a origem da peça e identifica tentativas repetidas de registro.
 
 ### Stored Procedures (`CALL`) e Views
 - **Procedures:** `gerar_parcelas`, `registrar_pagamento`, `sugerir_ajuste_peso`, `registrar_peso_final`, `mover_etapa` e `desfazer_peso_final`.
@@ -82,9 +98,27 @@ O preço estimado soma a mão de obra e o valor do metal. O valor do metal usa o
 
 Abra Vendas para cadastrar uma peça, escolher um cliente ou registrar um novo. A calculadora pode preencher o quilate, o peso estimado e o valor da nova venda. Ao salvar, o sistema registra a cotação por grama do quilate selecionado para usar no ajuste de peso da peça.
 
+Em **Nova venda**, escolha o tipo de peça.
+
+- **Peça avulsa** mantém o preenchimento manual e aceita os dados da calculadora.
+- **Produto para fabricação** preenche descrição, quilate, peso e preço com os dados do catálogo. Você pode ajustar esses campos antes de registrar. A venda começa em **Pedido** e segue o fluxo de produção.
+- **Produto à pronta entrega** mostra os itens com estoque disponível. Você pode confirmar ou ajustar o preço da venda. O registro baixa uma unidade do estoque e coloca a peça em **Pronta**. A confirmação da entrega pode ser feita pelo quadro.
+
+A venda à pronta entrega e a baixa ficam na mesma transação. Se dois atendentes tentarem vender a última unidade, somente um registro é confirmado.
+
 Uma venda à vista é registrada como recebida. As demais modalidades são entrada com restante na entrega e parcelamento de até 60 parcelas com entrada opcional. Se o primeiro vencimento do parcelamento ficar em branco, ele será em 30 dias. O restante na entrega fica sem data até a confirmação da entrega.
 
 No detalhe da venda, registre o recebimento integral de cada parcela e a forma de pagamento. A tela mostra o valor, o total recebido, o saldo e o estado das parcelas. Os indicadores do painel somam as vendas, os recebimentos, os valores em aberto e os atrasos de toda a joalheria.
+
+---
+
+## Clientes, produtos e pronta entrega
+
+- Em **Clientes**, cadastre e edite nome, telefone e e-mail. A busca aceita os três campos. Os clientes já criados em vendas aparecem na lista, e os novos registros ficam disponíveis em **Nova venda**.
+- Em **Produtos**, cadastre nome, quilate e preço. Código e peso são opcionais. Cada código pode ser usado uma vez por loja. A lista permite buscar e editar os produtos por nome ou código.
+- Em **Pronta entrega**, selecione um produto do catálogo, informe a quantidade inicial e ajuste o saldo conforme entradas e saídas. As vendas à pronta entrega descontam automaticamente uma unidade. O produto continua listado quando a quantidade chega a zero.
+
+O dono tem acesso aos três cadastros. Para liberar uma dessas telas a um funcionário, marque a opção correspondente em **Equipe**.
 
 ---
 
@@ -100,7 +134,7 @@ Ao concluir uma peça, informe o peso medido na balança. A sugestão usa a dife
 
 Em Lembretes, veja as parcelas vencidas e os clientes que já atingiram o prazo de recompra configurado. O botão de WhatsApp abre a conversa com um texto para revisão. O recebimento é registrado na venda, enquanto o contato para recompra é confirmado na própria lista. [Funcionamento do clique para conversa no WhatsApp](https://faq.whatsapp.com/5913398998672934/?locale=pt_BR)
 
-Em Equipe, o dono cadastra funcionários, ativa ou desativa contas e adiciona ou remove telas individualmente. As opções incluem Painel, Calculadora, Vendas do mês, Histórico de vendas, Produção e Lembretes. As permissões valem também para acesso direto e ações da API, inclusive em sessões já abertas. Funcionários cadastrados antes das permissões individuais começam com as telas operacionais liberadas. Com todas as telas removidas, o funcionário vê Minha conta. Equipe e Configurações ficam com o dono.
+Em Equipe, o dono cadastra funcionários, ativa ou desativa contas e adiciona ou remove telas individualmente. As permissões se aplicam à navegação, aos links diretos e às ações, inclusive em sessões abertas. O acesso padrão inclui Painel, Calculadora, Vendas do mês, Histórico de vendas, Produção e Lembretes. O dono pode acrescentar Clientes, Produtos e Pronta entrega conforme a função. Com todas as telas removidas, o funcionário vê Minha conta. Equipe e Configurações ficam com o dono.
 
 ---
 
@@ -119,9 +153,14 @@ Combine o período com a busca por cliente ou peça. A paginação e o link de v
 
 ## Atualização de volumes existentes
 
-Antes de iniciar esta versão com um volume MariaDB já existente, aplique a migração com uma conta que tenha permissão para alterar tabelas. Defina as variáveis de ambiente `DB_MIGRATION_USER` e `DB_MIGRATION_PASSWORD` para essa execução e rode `npm.cmd run db:migrar`. O comando usa o host e o nome do banco do `.env.local`.
+Antes de iniciar esta versão com um volume MariaDB já existente, aplique as migrações com uma conta que tenha permissão para criar e alterar tabelas. Defina as variáveis de ambiente `DB_MIGRATION_USER` e `DB_MIGRATION_PASSWORD` para essa execução e rode `npm.cmd run db:migrar`. O comando usa o host e o nome do banco do `.env.local`.
 
-A migração pode ser reaplicada. Ela acrescenta as permissões individuais e um índice de vendas por data. Volumes novos recebem essas estruturas pelo esquema de inicialização.
+O comando aplica os arquivos abaixo em ordem e pode ser executado novamente. Volumes novos recebem as mesmas estruturas pelo esquema de inicialização.
+
+1. [001 — Permissões e períodos](db/migrations/001-telas-e-periodos.sql) adiciona permissões por tela e o índice de vendas por data.
+2. [002 — Cadastros e pronta entrega](db/migrations/002-cadastros-e-pronta-entrega.sql) inclui o e-mail de clientes e cria o catálogo e o estoque.
+3. [003 — Planos e sessões](db/migrations/003-planos-e-sessoes.sql) cria o registro de sessões e o limite de vagas por loja. Após atualizar a aplicação, as sessões da versão anterior precisam de um novo login.
+4. [004 — Produtos nas vendas](db/migrations/004-produtos-nas-vendas.sql) cria o vínculo do produto com a venda e registra a origem da peça.
 
 ---
 
@@ -141,5 +180,8 @@ A migração pode ser reaplicada. Ela acrescenta as permissões individuais e um
 - [x] **Fase 4 — Produção:** Quadro Kanban (`/producao`), `mover_etapa`, devolução com motivo, peso final e ajuste
 - [x] **Fase 5 — Lembretes e Equipe** — Recompra, cobrança, WhatsApp, gestão de funcionários e permissões por tela
 - [x] **Histórico de vendas** — Listagem mensal, consulta por período e busca paginada
+- [x] **Cadastros** — Clientes, produtos e estoque à pronta entrega, com acesso por tela
+- [x] **Planos** — Vagas por loja e gestão de acessos simultâneos pelo dono
+- [x] **Catálogo em vendas** — Escolha de produto para fabricação ou pronta entrega e baixa de estoque
 - [ ] **Fase 6 — Acabamento:** Responsividade mobile, estados de carregamento/erro e validações com Zod
 - [ ] **Fase 7 — Publicação:** Deploy via Docker Compose + Caddy (HTTPS) e rotina de backup

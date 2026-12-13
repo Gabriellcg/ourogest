@@ -51,6 +51,7 @@ export default async function ProducaoPage({ searchParams }: { searchParams: Bus
                       {temTela(user, secaoDaVenda(peca.data_venda, periodo)) ? <Link className="text-link" href={`/vendas/${peca.id}`}>{peca.descricao}</Link> : <strong>{peca.descricao}</strong>}
                       <p>{peca.cliente} · #{peca.id}</p>
                       <ProductionForm vendaId={peca.id} atual={peca.etapa} pesoFinal={peca.gramas_final}
+                        prontaEntrega={peca.origem_produto === "pronta_entrega"}
                         key={`${peca.id}-${peca.etapa}-${peca.gramas_final}`} />
                     </li>
                   ))}
