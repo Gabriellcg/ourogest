@@ -1,17 +1,20 @@
 import Link from "next/link";
+import { redirecionarUsuarioLogado } from "@/lib/auth";
 import AuthShell from "@/app/components/AuthShell";
+import styles from "@/app/components/auth.module.css";
 import CadastroForm from "./CadastroForm";
 
-export default function CadastroPage() {
+export default async function CadastroPage() {
+    await redirecionarUsuarioLogado();
     return (
         <AuthShell
             titulo="Criar conta"
-            subtitulo="7 dias grátis com acesso completo. Sem cartão de crédito."
+            subtitulo="7 dias grátis com 3 acessos simultâneos. Sem cartão de crédito."
         >
             <CadastroForm />
-            <p className="mt-6 text-center text-sm text-grafite/70">
+            <p className={styles.switchAccount}>
                 Já tem conta?{" "}
-                <Link href="/login" className="font-medium text-ouro-escuro hover:underline">
+                <Link href="/login" className={styles.link}>
                     Entrar
                 </Link>
             </p>

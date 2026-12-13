@@ -2,7 +2,7 @@
 --
 -- Como executar (o arquivo usa DELIMITER, então rode pelo cliente de linha de comando):
 --   mysql -u USUARIO -p -e "CREATE DATABASE ourogest CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
---   mysql -u USUARIO -p ourogest < ourogest-schema-mariadb.sql
+--   mysql -u USUARIO -p ourogest < db/schema.sql
 -- No phpMyAdmin, cole as partes com DELIMITER usando o campo "Delimitador" da aba SQL.
 --
 -- IMPORTANTE (diferença para o PostgreSQL/Supabase): o MariaDB não tem segurança por linha.
@@ -16,10 +16,11 @@ CREATE TABLE lojas (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   nome VARCHAR(150) NOT NULL,
   -- Teste grátis e assinatura: a loja nasce em 'trial' com 7 dias de acesso completo.
-  -- Vencido o prazo (ou status 'vencida'/'bloqueada'), o middleware redireciona para /assinatura.
+  -- Vencido o prazo (ou status 'vencida'/'bloqueada'), a aplicação redireciona para /assinatura.
   -- Nenhum dado é apagado quando o teste vence.
   status_assinatura ENUM('trial','ativa','vencida','bloqueada') NOT NULL DEFAULT 'trial',
   trial_expira_em DATETIME NOT NULL DEFAULT (NOW() + INTERVAL 7 DAY),
+  plano_acessos TINYINT UNSIGNED NOT NULL DEFAULT 3 CHECK (plano_acessos IN (1, 3, 5)),
   criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -32,9 +33,25 @@ CREATE TABLE usuarios (
   senha_hash VARCHAR(255) NOT NULL,
   papel ENUM('dono','funcionario') NOT NULL DEFAULT 'dono',
   ativo TINYINT(1) NOT NULL DEFAULT 1,
+  telas_acesso JSON NULL,
   criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_usuarios_email (email),
+  UNIQUE KEY uk_usuarios_loja_id (loja_id, id),
   CONSTRAINT fk_usuarios_loja FOREIGN KEY (loja_id) REFERENCES lojas (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE sessoes_acesso (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  loja_id BIGINT UNSIGNED NOT NULL,
+  usuario_id BIGINT UNSIGNED NOT NULL,
+  token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  usa_vaga TINYINT(1) NOT NULL,
+  visto_em DATETIME(6) NOT NULL,
+  expira_em DATETIME(6) NOT NULL,
+  UNIQUE KEY uk_sessoes_usuario (loja_id, usuario_id),
+  KEY ix_sessoes_ativas (loja_id, usa_vaga, visto_em),
+  CONSTRAINT fk_sessoes_usuario FOREIGN KEY (loja_id, usuario_id)
+    REFERENCES usuarios (loja_id, id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE configuracoes (
@@ -51,11 +68,40 @@ CREATE TABLE clientes (
   loja_id BIGINT UNSIGNED NOT NULL,
   nome VARCHAR(150) NOT NULL,
   telefone VARCHAR(30),
+  email VARCHAR(190),
   ultimo_contato DATE,
   criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_clientes_loja_id (loja_id, id),            -- permite FK composta (impede misturar lojas)
   KEY ix_clientes_loja_nome (loja_id, nome),
   CONSTRAINT fk_clientes_loja FOREIGN KEY (loja_id) REFERENCES lojas (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE produtos (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  loja_id BIGINT UNSIGNED NOT NULL,
+  nome VARCHAR(150) NOT NULL,
+  codigo VARCHAR(40) NULL,
+  quilate TINYINT UNSIGNED NOT NULL,
+  peso_gramas DECIMAL(8,2) NULL,
+  preco DECIMAL(12,2) NOT NULL,
+  UNIQUE KEY uk_produtos_loja_id (loja_id, id),
+  UNIQUE KEY uk_produtos_loja_codigo (loja_id, codigo),
+  KEY ix_produtos_loja_nome (loja_id, nome, id),
+  CONSTRAINT ck_produtos_quilate CHECK (quilate IN (10,14,18,22,24)),
+  CONSTRAINT ck_produtos_peso CHECK (peso_gramas IS NULL OR peso_gramas > 0),
+  CONSTRAINT ck_produtos_preco CHECK (preco > 0),
+  CONSTRAINT fk_produtos_loja FOREIGN KEY (loja_id) REFERENCES lojas (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE estoque_pronta_entrega (
+  loja_id BIGINT UNSIGNED NOT NULL,
+  produto_id BIGINT UNSIGNED NOT NULL,
+  quantidade INT UNSIGNED NOT NULL,
+  versao INT UNSIGNED NOT NULL DEFAULT 1,
+  PRIMARY KEY (loja_id, produto_id),
+  CONSTRAINT ck_pronta_entrega_quantidade CHECK (quantidade <= 999999),
+  CONSTRAINT fk_pronta_entrega_produto FOREIGN KEY (loja_id, produto_id)
+    REFERENCES produtos (loja_id, id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE vendas (
@@ -78,10 +124,24 @@ CREATE TABLE vendas (
   valor_final DECIMAL(12,2) AS (valor + ajuste_peso) STORED,
   UNIQUE KEY uk_vendas_loja_id (loja_id, id),
   KEY ix_vendas_loja_etapa (loja_id, etapa),
+  KEY ix_vendas_loja_data (loja_id, data_venda, id),
   KEY ix_vendas_cliente (cliente_id),
   CONSTRAINT ck_vendas_quilate CHECK (quilate IN (10,14,18,22,24)),
   CONSTRAINT fk_vendas_loja FOREIGN KEY (loja_id) REFERENCES lojas (id) ON DELETE CASCADE,
   CONSTRAINT fk_vendas_cliente FOREIGN KEY (loja_id, cliente_id) REFERENCES clientes (loja_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE vendas_produtos (
+  loja_id BIGINT UNSIGNED NOT NULL,
+  venda_id BIGINT UNSIGNED NOT NULL,
+  produto_id BIGINT UNSIGNED NOT NULL,
+  origem ENUM('fabricacao','pronta_entrega') NOT NULL,
+  requisicao_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  PRIMARY KEY (loja_id, venda_id),
+  UNIQUE KEY uk_venda_produto_requisicao (loja_id, requisicao_id),
+  KEY ix_venda_produto (loja_id, produto_id),
+  CONSTRAINT fk_venda_produto_venda FOREIGN KEY (loja_id, venda_id) REFERENCES vendas (loja_id, id) ON DELETE CASCADE,
+  CONSTRAINT fk_venda_produto_produto FOREIGN KEY (loja_id, produto_id) REFERENCES produtos (loja_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE vendas_historico (
@@ -397,7 +457,7 @@ SELECT c.loja_id, c.id AS cliente_id, c.nome, c.telefone, v.descricao AS ultima_
    AND NOT EXISTS (SELECT 1 FROM vendas v3 JOIN parcelas p ON p.venda_id = v3.id
                     WHERE v3.cliente_id = c.id AND p.pago_em IS NULL);
 
--- Acesso liberado? Consulte a cada requisição (ou com cache curto) no middleware.
+-- Acesso liberado? Consulte no servidor ao verificar o acesso.
 -- liberado = assinatura 'ativa', ou 'trial' dentro do prazo. Consulte com WHERE loja_id = ?
 CREATE VIEW lojas_acesso AS
 SELECT id AS loja_id, status_assinatura, trial_expira_em,

@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes } from "react";
+import styles from "./auth.module.css";
 
 interface CampoProps extends InputHTMLAttributes<HTMLInputElement> {
     rotulo: string;
@@ -8,13 +9,13 @@ interface CampoProps extends InputHTMLAttributes<HTMLInputElement> {
 export default function Campo({ rotulo, id, ...props }: CampoProps) {
     return (
         <div>
-            <label htmlFor={id} className="mb-1 block text-sm font-medium text-grafite">
+            <label htmlFor={id} className={styles.fieldLabel}>
                 {rotulo}
             </label>
             <input
                 id={id}
                 {...props}
-                className="w-full rounded-lg border border-grafite/20 bg-white px-3 py-2 text-grafite outline-none transition focus:border-ouro focus:ring-2 focus:ring-ouro/30"
+                className={styles.fieldInput}
             />
         </div>
     );

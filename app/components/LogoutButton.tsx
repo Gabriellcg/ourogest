@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-export default function LogoutButton({ className = "" }: { className?: string }) {
+export default function LogoutButton({
+    className = "rounded-lg border border-background/50 px-4 py-2 text-sm font-medium text-background transition hover:bg-background/10 disabled:opacity-60",
+}: { className?: string }) {
     const router = useRouter();
     const [saindo, setSaindo] = useState(false);
 
@@ -22,7 +24,7 @@ export default function LogoutButton({ className = "" }: { className?: string })
             type="button"
             onClick={sair}
             disabled={saindo}
-            className={`rounded-lg border border-grafite/20 px-4 py-2 text-sm font-medium text-grafite transition hover:bg-grafite/5 disabled:opacity-60 ${className}`}
+            className={className}
         >
             {saindo ? "Saindo..." : "Sair"}
         </button>

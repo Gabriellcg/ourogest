@@ -1,10 +1,18 @@
+import { redirect } from "next/navigation";
+import { rotaInicial } from "@/lib/acesso";
 import AuthShell from "@/app/components/AuthShell";
 import LogoutButton from "@/app/components/LogoutButton";
+import styles from "@/app/components/auth.module.css";
 import { getCurrentUser } from "@/lib/auth";
+import { planosAcessos } from "@/lib/planos";
 
-// O middleware só deixa chegar aqui quem está logado e com teste vencido, assinatura vencida ou bloqueada
 export default async function AssinaturaPage() {
     const user = await getCurrentUser();
+    if (!user) redirect("/login");
+    if (user.assinatura_liberada) {
+        if (user.acesso_liberado) redirect(rotaInicial(user));
+        redirect(user.papel === "dono" ? "/acessos" : "/login");
+    }
 
     const bloqueada = user?.status_assinatura === "bloqueada";
     const titulo = bloqueada ? "Acesso bloqueado" : "Seu acesso precisa ser ativado";
@@ -20,11 +28,18 @@ export default async function AssinaturaPage() {
 
     return (
         <AuthShell titulo={titulo} subtitulo={user ? `Joalheria: ${user.loja_nome}` : undefined}>
-            <p className="text-grafite">{mensagem}</p>
-            <p className="mt-2 text-sm text-grafite/70">
+            <p>{mensagem}</p>
+            <p className={"mt-2 " + styles.muted}>
                 Os seus dados continuam guardados. Assim que a assinatura for ativada, o acesso às
                 telas volta ao normal.
             </p>
+            {!bloqueada && (
+                <ul aria-label="Planos de acesso" className="mt-4 grid gap-1 text-sm">
+                    {planosAcessos.map(vagas => (
+                        <li key={vagas}>{vagas} {vagas === 1 ? "acesso simultâneo" : "acessos simultâneos"}</li>
+                    ))}
+                </ul>
+            )}
 
             <div className="mt-6 flex flex-col gap-3">
                 {suporte && (
@@ -34,12 +49,12 @@ export default async function AssinaturaPage() {
                         )}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="rounded-lg bg-ouro px-4 py-2.5 text-center font-medium text-white transition hover:bg-ouro-escuro"
+                        className={styles.primary}
                     >
                         Falar com o suporte
                     </a>
                 )}
-                <LogoutButton />
+                <LogoutButton className={styles.secondary} />
             </div>
         </AuthShell>
     );
